@@ -125,7 +125,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          flutter build macos --release --no-codesign --build-name 2026.12.28 --build-number 2026140423 --verbose
+          flutter build macos --release --build-name 2026.12.28 --build-number 2026140423 --verbose
 
       - name: Verify app metadata, deployment target, and both CPU architectures
         working-directory: app
