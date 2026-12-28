@@ -65,8 +65,8 @@ jobs:
                   source = path.read_text()
               except UnicodeDecodeError:
                   continue
-              updated = re.sub(r"(MACOSX_DEPLOYMENT_TARGET\s*=\s*)[0-9.]+", r"\\g<1>13.0", source)
-              updated = re.sub(r"(platform\s*:osx\s*,\s*)['\"][0-9.]+['\"]", r"\\g<1>'13.0'", updated)
+              updated = re.sub(r"(MACOSX_DEPLOYMENT_TARGET\s*=\s*)[0-9.]+", r"\g<1>13.0", source)
+              updated = re.sub(r"(platform\s*:osx\s*,\s*)['\"][0-9.]+['\"]", r"\g<1>'13.0'", updated)
               if updated != source:
                   path.write_text(updated)
 
@@ -75,10 +75,10 @@ jobs:
               raise SystemExit("macOS Runner Info.plist is missing")
           source = info.read_text()
           for key, value in (("CFBundleName", "山海"), ("CFBundleDisplayName", "山海"), ("CFBundleIdentifier", "ci.xyz.shanhai.app")):
-              pattern = rf"(<key>{key}</key>\\s*<string>).*?(</string>)"
-              source, count = re.subn(pattern, rf"\\g<1>{value}\\g<2>", source, count=1)
+              pattern = rf"(<key>{key}</key>\s*<string>).*?(</string>)"
+              source, count = re.subn(pattern, rf"\g<1>{value}\g<2>", source, count=1)
               if count == 0:
-                  source = source.replace("</dict>", f"<key>{key}</key><string>{value}</string>\\n</dict>", 1)
+                  source = source.replace("</dict>", f"<key>{key}</key><string>{value}</string>\n</dict>", 1)
           info.write_text(source)
           PY
 
