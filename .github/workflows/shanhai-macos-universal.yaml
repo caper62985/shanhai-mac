@@ -24,63 +24,15 @@ jobs:
       - name: Checkout build recipe
         uses: actions/checkout@v4
 
-      - name: Clone pinned FlClash source
+      - name: Clone current Shanhai Android source
         shell: bash
         run: |
           set -euo pipefail
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git clone https://github.com/chen08209/FlClash.git app
+          git clone --depth 1 https://github.com/caper62985/shanhai-apk.git app
           cd app
-          git checkout 3bd22c49e67c1ae805a6278d102bd317435ad844
-          git submodule update --init --recursive
-          echo "FLCLASH_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-
-      - name: Apply Shanhai Flutter overlay
-        shell: bash
-        run: |
-          set -euo pipefail
-          git clone --depth 1 https://github.com/caper62985/shanhai-build.git shanhai-build
-          cp -rv shanhai-build/overlay/. app/
-          mkdir -p app/assets
-          cp app/android/app/src/main/res/mipmap-xxxhdpi/shanhai_launcher.webp app/assets/shanhai_logo.webp
-          brew install yq
-          cd app
-          yq -i '.flutter.assets = ((.flutter.assets // []) + ["assets/shanhai_logo.webp"] | unique)' pubspec.yaml
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          pubspec = Path("pubspec.yaml")
-          text = pubspec.read_text()
-          text, count = re.subn(r"(?m)^version:.*$", "version: 2026.12.28+2026140423", text, count=1)
-          if count != 1:
-              raise SystemExit("Could not set the Shanhai desktop version")
-          pubspec.write_text(text)
-
-          # Set the macOS minimum version consistently in the Xcode project and Podfile.
-          for path in Path("macos").rglob("*"):
-              if not path.is_file() or path.suffix not in {".pbxproj", ".xcconfig", ".podspec", ".rb"}:
-                  continue
-              try:
-                  source = path.read_text()
-              except UnicodeDecodeError:
-                  continue
-              updated = re.sub(r"(MACOSX_DEPLOYMENT_TARGET\s*=\s*)[0-9.]+", r"\g<1>13.0", source)
-              updated = re.sub(r"(platform\s*:osx\s*,\s*)['\"][0-9.]+['\"]", r"\g<1>'13.0'", updated)
-              if updated != source:
-                  path.write_text(updated)
-
-          info = Path("macos/Runner/Info.plist")
-          if not info.exists():
-              raise SystemExit("macOS Runner Info.plist is missing")
-          source = info.read_text()
-          for key, value in (("CFBundleName", "山海"), ("CFBundleDisplayName", "山海"), ("CFBundleIdentifier", "ci.xyz.shanhai.app")):
-              pattern = rf"(<key>{key}</key>\s*<string>).*?(</string>)"
-              source, count = re.subn(pattern, rf"\g<1>{value}\g<2>", source, count=1)
-              if count == 0:
-                  source = source.replace("</dict>", f"<key>{key}</key><string>{value}</string>\n</dict>", 1)
-          info.write_text(source)
-          PY
+          git fetch --depth 1 origin 111fe3c35e0caac8cfb4d60581f3547ff898d87b
+          git checkout 111fe3c35e0caac8cfb4d60581f3547ff898d87b
+          echo "SHANHAI_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Install Go toolchain for Tailscale
         uses: actions/setup-go@v6
@@ -105,16 +57,36 @@ jobs:
           channel: stable
           flutter-version: "3.50.3"
 
-      - name: Confirm universal macOS release build mode
+      - name: Generate macOS runner and configure Shanhai identity
         working-directory: app
         shell: bash
         run: |
           set -euo pipefail
+          flutter create --platforms=macos --org ci.xyz --project-name fl_clash .
           flutter config --no-enable-macos-arm64-only
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          for path in Path("macos").rglob("*"):
+              if not path.is_file() or path.suffix not in {".pbxproj", ".xcconfig", ".podspec", ".rb"}:
+                  continue
+              try:
+                  source = path.read_text()
+              except UnicodeDecodeError:
+                  continue
+              updated = re.sub(r"(MACOSX_DEPLOYMENT_TARGET\\s*=\\s*)[0-9.]+", r"\\g<1>13.0", source)
+              updated = re.sub(r"(platform\\s*:osx\\s*,\\s*)['\\"][0-9.]+['\\"]", r"\\g<1>'13.0'", updated)
+              if path.name == "AppInfo.xcconfig":
+                  updated = re.sub(r"(?m)^PRODUCT_NAME\\s*=.*$", "PRODUCT_NAME = 山海", updated)
+                  updated = re.sub(r"(?m)^PRODUCT_BUNDLE_IDENTIFIER\\s*=.*$", "PRODUCT_BUNDLE_IDENTIFIER = ci.xyz.shanhai.app", updated)
+              if updated != source:
+                  path.write_text(updated)
+          PY
           flutter doctor -v
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
-          echo "Pinned source: $FLCLASH_SOURCE_SHA"
+          echo "Shanhai source: $SHANHAI_SOURCE_SHA"
 
       - name: Resolve Flutter dependencies and native build hooks
         working-directory: app
@@ -125,7 +97,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          flutter build macos --release --build-name 2026.12.28 --build-number 2026140423 --verbose
+          flutter build macos --release --build-name 2026.12.29 --build-number ${GITHUB_RUN_NUMBER} --verbose
 
       - name: Verify app metadata, deployment target, and both CPU architectures
         working-directory: app
@@ -192,13 +164,13 @@ jobs:
           mkdir -p dist/staging
           ditto "$app_path" "dist/staging/山海.app"
           ln -s /Applications dist/staging/Applications
-          hdiutil create -volname "山海" -srcfolder dist/staging -ov -format UDZO "dist/Shanhai-macOS-Universal-2026.12.28.dmg"
+          hdiutil create -volname "山海" -srcfolder dist/staging -ov -format UDZO "dist/Shanhai-macOS-Universal-2026.12.29-${GITHUB_RUN_NUMBER}.dmg"
           shasum -a 256 dist/Shanhai-macOS-Universal-2026.12.28.dmg | tee dist/SHA256SUMS.txt
 
       - name: Upload Universal 2 DMG
         uses: actions/upload-artifact@v4
         with:
-          name: Shanhai-macOS-Universal-2026.12.28
+          name: Shanhai-macOS-Universal-2026.12.29-${{ github.run_number }}
           path: |
             app/dist/Shanhai-macOS-Universal-2026.12.28.dmg
             app/dist/SHA256SUMS.txt
