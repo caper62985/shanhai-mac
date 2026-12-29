@@ -76,7 +76,7 @@ jobs:
           import re
 
           for path in Path("macos").rglob("*"):
-              if not path.is_file() or path.suffix not in {".pbxproj", ".xcconfig", ".podspec", ".rb"}:
+              if not path.is_file() or (path.suffix not in {".pbxproj", ".xcconfig", ".podspec", ".rb"} and path.name != "Podfile"):
                   continue
               try:
                   source = path.read_text()
