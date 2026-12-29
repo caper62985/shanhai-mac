@@ -33,6 +33,13 @@ jobs:
           git fetch --depth 1 origin 111fe3c35e0caac8cfb4d60581f3547ff898d87b
           git checkout 111fe3c35e0caac8cfb4d60581f3547ff898d87b
           echo "SHANHAI_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          cd ..
+          git clone https://github.com/chen08209/FlClash.git macos-runner-source
+          cd macos-runner-source
+          git checkout 3bd22c49e67c1ae805a6278d102bd317435ad844
+          cd ..
+          cp -R macos-runner-source/macos app/macos
+          echo "MACOS_RUNNER_SOURCE_SHA=3bd22c49e67c1ae805a6278d102bd317435ad844" >> "$GITHUB_ENV"
 
       - name: Install Go toolchain for Tailscale
         uses: actions/setup-go@v6
@@ -57,12 +64,12 @@ jobs:
           channel: stable
           flutter-version: "3.50.3"
 
-      - name: Generate macOS runner and configure Shanhai identity
+      - name: Configure upstream macOS runner for Shanhai
         working-directory: app
         shell: bash
         run: |
           set -euo pipefail
-          flutter create --platforms=macos --org ci.xyz --project-name fl_clash .
+          test -f macos/Runner/AppDelegate.swift
           flutter config --no-enable-macos-arm64-only
           python3 - <<'PY'
           from pathlib import Path
