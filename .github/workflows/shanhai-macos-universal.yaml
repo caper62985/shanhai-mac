@@ -83,7 +83,7 @@ jobs:
               except UnicodeDecodeError:
                   continue
               updated = re.sub(r"(MACOSX_DEPLOYMENT_TARGET\s*=\s*)[0-9.]+", r"\g<1>13.0", source)
-              updated = re.sub(r"(platform\s*:osx\s*,\s*)['\\"][0-9.]+['\\"]", r"\g<1>'13.0'", updated)
+          updated = re.sub(r"""(platform\s*:osx\s*,\s*)['"][0-9.]+['"]""", "platform :osx, '13.0'", updated)
               if path.name == "AppInfo.xcconfig":
                   updated = re.sub(r"(?m)^PRODUCT_NAME\s*=.*$", "PRODUCT_NAME = 山海", updated)
                   updated = re.sub(r"(?m)^PRODUCT_BUNDLE_IDENTIFIER\s*=.*$", "PRODUCT_BUNDLE_IDENTIFIER = ci.xyz.shanhai.app", updated)
@@ -172,14 +172,14 @@ jobs:
           ditto "$app_path" "dist/staging/山海.app"
           ln -s /Applications dist/staging/Applications
           hdiutil create -volname "山海" -srcfolder dist/staging -ov -format UDZO "dist/Shanhai-macOS-Universal-2026.12.29-${GITHUB_RUN_NUMBER}.dmg"
-          shasum -a 256 dist/Shanhai-macOS-Universal-2026.12.28.dmg | tee dist/SHA256SUMS.txt
+          shasum -a 256 "dist/Shanhai-macOS-Universal-2026.12.29-${GITHUB_RUN_NUMBER}.dmg" | tee dist/SHA256SUMS.txt
 
       - name: Upload Universal 2 DMG
         uses: actions/upload-artifact@v4
         with:
           name: Shanhai-macOS-Universal-2026.12.29-${{ github.run_number }}
           path: |
-            app/dist/Shanhai-macOS-Universal-2026.12.28.dmg
+            app/dist/Shanhai-macOS-Universal-2026.12.29-*.dmg
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
