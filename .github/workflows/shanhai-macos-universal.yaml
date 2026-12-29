@@ -75,11 +75,11 @@ jobs:
                   source = path.read_text()
               except UnicodeDecodeError:
                   continue
-              updated = re.sub(r"(MACOSX_DEPLOYMENT_TARGET\\s*=\\s*)[0-9.]+", r"\\g<1>13.0", source)
-              updated = re.sub(r"(platform\\s*:osx\\s*,\\s*)['\\"][0-9.]+['\\"]", r"\\g<1>'13.0'", updated)
+              updated = re.sub(r"(MACOSX_DEPLOYMENT_TARGET\s*=\s*)[0-9.]+", r"\g<1>13.0", source)
+              updated = re.sub(r"(platform\s*:osx\s*,\s*)['\\"][0-9.]+['\\"]", r"\g<1>'13.0'", updated)
               if path.name == "AppInfo.xcconfig":
-                  updated = re.sub(r"(?m)^PRODUCT_NAME\\s*=.*$", "PRODUCT_NAME = 山海", updated)
-                  updated = re.sub(r"(?m)^PRODUCT_BUNDLE_IDENTIFIER\\s*=.*$", "PRODUCT_BUNDLE_IDENTIFIER = ci.xyz.shanhai.app", updated)
+                  updated = re.sub(r"(?m)^PRODUCT_NAME\s*=.*$", "PRODUCT_NAME = 山海", updated)
+                  updated = re.sub(r"(?m)^PRODUCT_BUNDLE_IDENTIFIER\s*=.*$", "PRODUCT_BUNDLE_IDENTIFIER = ci.xyz.shanhai.app", updated)
               if updated != source:
                   path.write_text(updated)
           PY
