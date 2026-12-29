@@ -47,7 +47,13 @@ jobs:
           toolchain = Path("app/plugins/native/rust/rust-toolchain.toml")
           source = toolchain.read_text()
           targets = ["aarch64-linux-android", "x86_64-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-apple-darwin"]
-          updated = re.sub(r'(?m)^targets\\s*=.*
+          updated = source.replace('targets = ["aarch64-linux-android", "x86_64-unknown-linux-gnu"]', 'targets = ["aarch64-linux-android", "x86_64-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-apple-darwin"]')
+          if updated == source:
+              raise SystemExit("Expected Rust targets declaration was not found")
+          toolchain.write_text(updated)
+          print(toolchain.read_text())
+          PY
+
       - name: Install Go toolchain for Tailscale
         uses: actions/setup-go@v6
         with:
