@@ -31,7 +31,7 @@ jobs:
           git clone --depth 1 https://github.com/caper62985/shanhai-apk.git app
           cd app
           git fetch --depth 1 origin 83d7796cae33404ebaf7bd5763544ffddfe2ce92
-          git checkout 111fe3c35e0caac8cfb4d60581f3547ff898d87b
+          git checkout 83d7796cae33404ebaf7bd5763544ffddfe2ce92
           echo "SHANHAI_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           cd ..
           git clone https://github.com/chen08209/FlClash.git macos-runner-source
