@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           git clone --depth 1 https://github.com/caper62985/shanhai-apk.git app
           cd app
-          git fetch --depth 1 origin 111fe3c35e0caac8cfb4d60581f3547ff898d87b
+          git fetch --depth 1 origin 83d7796cae33404ebaf7bd5763544ffddfe2ce92
           git checkout 111fe3c35e0caac8cfb4d60581f3547ff898d87b
           echo "SHANHAI_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           cd ..
@@ -40,6 +40,164 @@ jobs:
           cd ..
           cp -R macos-runner-source/macos app/macos
           echo "MACOS_RUNNER_SOURCE_SHA=3bd22c49e67c1ae805a6278d102bd317435ad844" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          toolchain = Path("app/plugins/native/rust/rust-toolchain.toml")
+          source = toolchain.read_text()
+          targets = ["aarch64-linux-android", "x86_64-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-apple-darwin"]
+          updated = re.sub(r'(?m)^targets\\s*=.*
+      - name: Install Go toolchain for Tailscale
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.3"
+          check-latest: true
+
+      - name: Install Rust toolchains and both macOS targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.100.0 --profile minimal --target x86_64-apple-darwin,aarch64-apple-darwin
+          rustup toolchain install 1.99.0 --profile minimal --target x86_64-apple-darwin,aarch64-apple-darwin
+          rustup default 1.100.0
+          go version
+          rustc +1.100.0 --version
+          rustc +1.99.0 --version
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.3"
+
+      - name: Configure upstream macOS runner for Shanhai
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f macos/Runner/AppDelegate.swift
+          flutter config --no-enable-macos-arm64-only
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          for path in Path("macos").rglob("*"):
+              if not path.is_file() or (path.suffix not in {".pbxproj", ".xcconfig", ".podspec", ".rb"} and path.name != "Podfile"):
+                  continue
+              try:
+                  source = path.read_text()
+              except UnicodeDecodeError:
+                  continue
+              updated = re.sub(r"(MACOSX_DEPLOYMENT_TARGET\s*=\s*)[0-9.]+", r"\g<1>13.0", source)
+              if path.name == "Podfile":
+                  updated = updated.replace("platform :osx, '10.14'", "platform :osx, '13.0'")
+                  updated = updated.replace('platform :osx, "10.14"', "platform :osx, '13.0'")
+              if path.name == "AppInfo.xcconfig":
+                  updated = re.sub(r"(?m)^PRODUCT_NAME\s*=.*$", "PRODUCT_NAME = 山海", updated)
+                  updated = re.sub(r"(?m)^PRODUCT_BUNDLE_IDENTIFIER\s*=.*$", "PRODUCT_BUNDLE_IDENTIFIER = ci.xyz.shanhai.app", updated)
+              if updated != source:
+                  path.write_text(updated)
+          PY
+          flutter doctor -v
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          echo "Shanhai source: $SHANHAI_SOURCE_SHA"
+
+      - name: Resolve Flutter dependencies and native build hooks
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build macOS Universal 2 app (minimum macOS 13)
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter build macos --release --build-name 2026.12.29 --build-number ${GITHUB_RUN_NUMBER} --verbose
+
+      - name: Verify app metadata, deployment target, and both CPU architectures
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_path="$(find build/macos/Build/Products/Release -maxdepth 1 -type d -name '*.app' -print -quit)"
+          test -n "$app_path"
+          test -d "$app_path/Contents"
+          echo "Built app: $app_path"
+
+          python3 - "$app_path" <<'PY'
+          from pathlib import Path
+          import plistlib
+          import re
+          import subprocess
+          import sys
+
+          app = Path(sys.argv[1])
+          info_path = app / "Contents/Info.plist"
+          with info_path.open("rb") as f:
+              info = plistlib.load(f)
+          if info.get("CFBundleIdentifier") != "ci.xyz.shanhai.app":
+              raise SystemExit(f"Unexpected bundle identifier: {info.get('CFBundleIdentifier')}")
+          if info.get("CFBundleName") != "山海":
+              raise SystemExit(f"Unexpected app name: {info.get('CFBundleName')}")
+
+          checked = 0
+          for path in app.rglob("*"):
+              if not path.is_file():
+                  continue
+              desc = subprocess.run(["file", "-b", str(path)], text=True, capture_output=True, check=True).stdout
+              if "Mach-O" not in desc:
+                  continue
+              checked += 1
+              archs = subprocess.run(["lipo", "-archs", str(path)], text=True, capture_output=True)
+              if archs.returncode != 0:
+                  raise SystemExit(f"Could not inspect Mach-O architecture: {path}")
+              found = set(archs.stdout.split())
+              if not {"x86_64", "arm64"}.issubset(found):
+                  raise SystemExit(f"Non-universal Mach-O binary: {path} -> {sorted(found)}")
+
+              load_commands = subprocess.run(["otool", "-l", str(path)], text=True, capture_output=True, check=True).stdout
+              blocks = re.split(r"Load command \d+", load_commands)
+              for block in blocks:
+                  minos = None
+                  if "LC_BUILD_VERSION" in block:
+                      match = re.search(r"minos\s+([0-9.]+)", block)
+                      if match:
+                          minos = match.group(1)
+                  elif "LC_VERSION_MIN_MACOSX" in block:
+                      match = re.search(r"version\s+([0-9.]+)", block)
+                      if match:
+                          minos = match.group(1)
+                  if minos:
+                      nums = tuple(int(part) for part in minos.split("."))
+                      if nums > (13, 0):
+                          raise SystemExit(f"Binary requires macOS {minos} (> 13.0): {path}")
+          if checked == 0:
+              raise SystemExit("No Mach-O binaries were found in the built app")
+          print(f"Verified {checked} embedded Mach-O binaries contain x86_64 + arm64 and do not require macOS newer than 13.0")
+          PY
+
+          mkdir -p dist/staging
+          ditto "$app_path" "dist/staging/山海.app"
+          ln -s /Applications dist/staging/Applications
+          hdiutil create -volname "山海" -srcfolder dist/staging -ov -format UDZO "dist/Shanhai-macOS-Universal-2026.12.29-${GITHUB_RUN_NUMBER}.dmg"
+          shasum -a 256 "dist/Shanhai-macOS-Universal-2026.12.29-${GITHUB_RUN_NUMBER}.dmg" | tee dist/SHA256SUMS.txt
+
+      - name: Upload Universal 2 DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shanhai-macOS-Universal-2026.12.29-${{ github.run_number }}
+          path: |
+            app/dist/Shanhai-macOS-Universal-2026.12.29-*.dmg
+            app/dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+, 'targets = [' + ', '.join(repr(target) for target in targets) + ']', source)
+          if updated == source and not re.search(r'(?m)^targets\\s*=', source):
+              updated = source.rstrip() + "\\ntargets = [" + ", ".join(repr(target) for target in targets) + "]\\n"
+          toolchain.write_text(updated)
+          print(toolchain.read_text())
+          PY
 
       - name: Install Go toolchain for Tailscale
         uses: actions/setup-go@v6
