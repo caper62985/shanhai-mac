@@ -131,42 +131,23 @@ jobs:
               1,
           )
           source = source.replace(
-              """    await _storage.write(authData);
-            return authData;
-          }
-
-          Future<String?> readAuthData() => _storage.read();
-
-          Future<void> logout() => _storage.delete();
-
-          Future<void> saveWebAuthData(String authData) =>
-              _storage.write(authData);""",
-              """    _memoryAuthData = authData;
-            try {
-              await _storage.write(authData);
-            } catch (_) {
-              // macOS adhoc builds may not be permitted to persist credentials;
-              // keep the token in memory and continue the authenticated requests.
-            }
-            return authData;
-          }
-
-          Future<String?> readAuthData() async =>
-              _memoryAuthData ?? await _storage.read();
-
-          Future<void> logout() async {
-            _memoryAuthData = null;
-            try {
-              await _storage.delete();
-            } catch (_) {}
-          }
-
-          Future<void> saveWebAuthData(String authData) async {
-            _memoryAuthData = authData;
-            try {
-              await _storage.write(authData);
-            } catch (_) {}
-          }""",
+              "    await _storage.write(authData);\\n    return authData;",
+              "    _memoryAuthData = authData;\\n    try { await _storage.write(authData); } catch (_) {}\\n    return authData;",
+              1,
+          )
+          source = source.replace(
+              "  Future<String?> readAuthData() => _storage.read();",
+              "  Future<String?> readAuthData() async => _memoryAuthData ?? await _storage.read();",
+              1,
+          )
+          source = source.replace(
+              "  Future<void> logout() => _storage.delete();",
+              "  Future<void> logout() async { _memoryAuthData = null; try { await _storage.delete(); } catch (_) {} }",
+              1,
+          )
+          source = source.replace(
+              "  Future<void> saveWebAuthData(String authData) =>\\n      _storage.write(authData);",
+              "  Future<void> saveWebAuthData(String authData) async { _memoryAuthData = authData; try { await _storage.write(authData); } catch (_) {} }",
               1,
           )
           source = source.replace(
