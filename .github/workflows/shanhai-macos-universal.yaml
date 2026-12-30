@@ -275,7 +275,7 @@ jobs:
           hdiutil detach "$mountpoint" >/dev/null
           rmdir "$mountpoint"
           trap - EXIT
-          shasum -a 256 -c app/dist/SHA256SUMS.txt
+          (cd app && shasum -a 256 -c dist/SHA256SUMS.txt)
           gh release create "$tag" "$dmg" app/dist/SHA256SUMS.txt \
             --target "$GITHUB_SHA" \
             --title "云际 macOS ${APP_VERSION}" \
