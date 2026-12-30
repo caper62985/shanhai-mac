@@ -129,7 +129,7 @@ jobs:
           )
           source = source.replace(
               "    await _storage.write(authData);\n    return authData;",
-              "    _memoryAuthData = authData;\\n    try { await _storage.write(authData); } catch (_) {}\\n    return authData;",
+              "    _memoryAuthData = authData;\n    try { await _storage.write(authData); } catch (_) {}\n    return authData;",
               1,
           )
           source = source.replace(
