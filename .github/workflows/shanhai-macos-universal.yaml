@@ -116,42 +116,28 @@ jobs:
         working-directory: app
         run: flutter pub get
 
-      - name: Build macOS Universal 2 app (minimum macOS 13)
+      - name: Build Apple Silicon app (arm64, minimum macOS 13)
         working-directory: app
         shell: bash
         run: |
           set -euo pipefail
           export FLUTTER_MACOS_ARM64_ONLY=false
-          export FLUTTER_XCODE_ARCHS="x86_64 arm64"
-          echo "Requested Flutter macOS architectures: $FLUTTER_XCODE_ARCHS"
+          export FLUTTER_XCODE_ARCHS="arm64"
+          echo "Building Apple Silicon app: $FLUTTER_XCODE_ARCHS"
+          flutter clean
+          rm -rf libclash/macos .dart_tool/setup_build_cache
+          flutter pub get
           flutter build macos --release --build-name 2026.12.30 --build-number ${GITHUB_RUN_NUMBER} --verbose
-
-      - name: Verify app metadata, deployment target, and both CPU architectures
-        working-directory: app
-        shell: bash
-        run: |
-          set -euo pipefail
           app_path="$(find build/macos/Build/Products/Release -maxdepth 1 -type d -name '*.app' -print -quit)"
           test -n "$app_path"
-          test -d "$app_path/Contents"
-          echo "Built app: $app_path"
-
-          python3 - "$app_path" <<'PY'
+          python3 - "$app_path" arm64 <<'PY'
           from pathlib import Path
-          import plistlib
-          import re
-          import subprocess
-          import sys
-
-          app = Path(sys.argv[1])
-          info_path = app / "Contents/Info.plist"
-          with info_path.open("rb") as f:
+          import plistlib, re, subprocess, sys
+          app, wanted = Path(sys.argv[1]), sys.argv[2]
+          with (app / "Contents/Info.plist").open("rb") as f:
               info = plistlib.load(f)
-          if info.get("CFBundleIdentifier") != "ci.xyz.shanhai.app":
-              raise SystemExit(f"Unexpected bundle identifier: {info.get('CFBundleIdentifier')}")
-          if info.get("CFBundleName") != "云际":
-              raise SystemExit(f"Unexpected app name: {info.get('CFBundleName')}")
-
+          assert info.get("CFBundleIdentifier") == "ci.xyz.shanhai.app", info.get("CFBundleIdentifier")
+          assert info.get("CFBundleName") == "云际", info.get("CFBundleName")
           checked = 0
           for path in app.rglob("*"):
               if not path.is_file():
@@ -160,46 +146,88 @@ jobs:
               if "Mach-O" not in desc:
                   continue
               checked += 1
-              archs = subprocess.run(["lipo", "-archs", str(path)], text=True, capture_output=True)
-              if archs.returncode != 0:
-                  raise SystemExit(f"Could not inspect Mach-O architecture: {path}")
-              found = set(archs.stdout.split())
-              if not {"x86_64", "arm64"}.issubset(found):
-                  raise SystemExit(f"Non-universal Mach-O binary: {path} -> {sorted(found)}")
-
-              load_commands = subprocess.run(["otool", "-l", str(path)], text=True, capture_output=True, check=True).stdout
-              blocks = re.split(r"Load command \d+", load_commands)
-              for block in blocks:
-                  minos = None
-                  if "LC_BUILD_VERSION" in block:
-                      match = re.search(r"minos\s+([0-9.]+)", block)
-                      if match:
-                          minos = match.group(1)
-                  elif "LC_VERSION_MIN_MACOSX" in block:
-                      match = re.search(r"version\s+([0-9.]+)", block)
-                      if match:
-                          minos = match.group(1)
-                  if minos:
-                      nums = tuple(int(part) for part in minos.split("."))
-                      if nums > (13, 0):
-                          raise SystemExit(f"Binary requires macOS {minos} (> 13.0): {path}")
-          if checked == 0:
-              raise SystemExit("No Mach-O binaries were found in the built app")
-          print(f"Verified {checked} embedded Mach-O binaries contain x86_64 + arm64 and do not require macOS newer than 13.0")
+              arch = subprocess.run(["lipo", "-archs", str(path)], text=True, capture_output=True, check=True).stdout.split()
+              if wanted not in arch:
+                  raise SystemExit(f"Missing {wanted}: {path} -> {arch}")
+              load = subprocess.run(["otool", "-l", str(path)], text=True, capture_output=True, check=True).stdout
+              for block in re.split(r"Load command \\d+", load):
+                  match = re.search(r"minos\\s+([0-9.]+)", block) if "LC_BUILD_VERSION" in block else None
+                  if not match and "LC_VERSION_MIN_MACOSX" in block:
+                      match = re.search(r"version\\s+([0-9.]+)", block)
+                  if match and tuple(map(int, match.group(1).split("."))) > (13, 0):
+                      raise SystemExit(f"Requires macOS {match.group(1)}: {path}")
+          if not checked:
+              raise SystemExit("No Mach-O files found")
+          print(f"Verified {checked} Mach-O files for {wanted}; minimum macOS 13.0")
           PY
+          mkdir -p dist/staging/Apple-Silicon
+          ditto "$app_path" "dist/staging/Apple-Silicon/云际.app"
 
-          mkdir -p dist/staging
-          ditto "$app_path" "dist/staging/云际.app"
+      - name: Build Intel app (x86_64, minimum macOS 13)
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FLUTTER_MACOS_ARM64_ONLY=false
+          export FLUTTER_XCODE_ARCHS="x86_64"
+          echo "Building Intel app: $FLUTTER_XCODE_ARCHS"
+          flutter clean
+          rm -rf libclash/macos .dart_tool/setup_build_cache
+          flutter pub get
+          flutter build macos --release --build-name 2026.12.30 --build-number ${GITHUB_RUN_NUMBER} --verbose
+          app_path="$(find build/macos/Build/Products/Release -maxdepth 1 -type d -name '*.app' -print -quit)"
+          test -n "$app_path"
+          python3 - "$app_path" x86_64 <<'PY'
+          from pathlib import Path
+          import plistlib, re, subprocess, sys
+          app, wanted = Path(sys.argv[1]), sys.argv[2]
+          with (app / "Contents/Info.plist").open("rb") as f:
+              info = plistlib.load(f)
+          assert info.get("CFBundleIdentifier") == "ci.xyz.shanhai.app", info.get("CFBundleIdentifier")
+          assert info.get("CFBundleName") == "云际", info.get("CFBundleName")
+          checked = 0
+          for path in app.rglob("*"):
+              if not path.is_file():
+                  continue
+              desc = subprocess.run(["file", "-b", str(path)], text=True, capture_output=True, check=True).stdout
+              if "Mach-O" not in desc:
+                  continue
+              checked += 1
+              arch = subprocess.run(["lipo", "-archs", str(path)], text=True, capture_output=True, check=True).stdout.split()
+              if wanted not in arch:
+                  raise SystemExit(f"Missing {wanted}: {path} -> {arch}")
+              load = subprocess.run(["otool", "-l", str(path)], text=True, capture_output=True, check=True).stdout
+              for block in re.split(r"Load command \\d+", load):
+                  match = re.search(r"minos\\s+([0-9.]+)", block) if "LC_BUILD_VERSION" in block else None
+                  if not match and "LC_VERSION_MIN_MACOSX" in block:
+                      match = re.search(r"version\\s+([0-9.]+)", block)
+                  if match and tuple(map(int, match.group(1).split("."))) > (13, 0):
+                      raise SystemExit(f"Requires macOS {match.group(1)}: {path}")
+          if not checked:
+              raise SystemExit("No Mach-O files found")
+          print(f"Verified {checked} Mach-O files for {wanted}; minimum macOS 13.0")
+          PY
+          mkdir -p dist/staging/Intel
+          ditto "$app_path" "dist/staging/Intel/云际.app"
+          cat > dist/staging/安装说明.txt <<'EOF'
+          云际 macOS 双架构安装包
+
+          Apple Silicon：适用于 Apple M 系列芯片，请打开 Apple-Silicon 文件夹中的“云际.app”。
+          Intel：适用于 Intel 芯片，请打开 Intel 文件夹中的“云际.app”。
+
+          可在“关于本机”中查看芯片类型。两套 App 使用相同的应用标识，请只将对应自己电脑架构的版本复制到“应用程序”文件夹。
+          最低系统版本：macOS 13。
+          EOF
           ln -s /Applications dist/staging/Applications
-          hdiutil create -volname "云际" -srcfolder dist/staging -ov -format UDZO "dist/YUNJI-724120-macOS-Universal-2026.12.30-${GITHUB_RUN_NUMBER}.dmg"
-          shasum -a 256 "dist/YUNJI-724120-macOS-Universal-2026.12.30-${GITHUB_RUN_NUMBER}.dmg" | tee dist/SHA256SUMS.txt
+          hdiutil create -volname "云际" -srcfolder dist/staging -ov -format UDZO "dist/YUNJI-724120-macOS-Dual-Architecture-2026.12.30-${GITHUB_RUN_NUMBER}.dmg"
+          shasum -a 256 "dist/YUNJI-724120-macOS-Dual-Architecture-2026.12.30-${GITHUB_RUN_NUMBER}.dmg" | tee dist/SHA256SUMS.txt
 
-      - name: Upload Universal 2 DMG
+      - name: Upload macOS dual-architecture DMG
         uses: actions/upload-artifact@v4
         with:
-          name: YUNJI-724120-macOS-Universal-2026.12.30-${{ github.run_number }}
+          name: YUNJI-724120-macOS-Dual-Architecture-2026.12.30-${{ github.run_number }}
           path: |
-            app/dist/YUNJI-724120-macOS-Universal-2026.12.30-*.dmg
+            app/dist/YUNJI-724120-macOS-Dual-Architecture-2026.12.30-*.dmg
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
