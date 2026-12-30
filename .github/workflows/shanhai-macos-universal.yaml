@@ -186,7 +186,6 @@ jobs:
           navigation.write_text(nav)
           print("Applied macOS file-backed auth with memory fallback and last-Mine-only navigation.")
           PY
-          dart format lib/services/shanhai_account.dart lib/views/navigation.dart
           grep -n "FileShanhaiAuthDataStorage\\|_memoryAuthData\\|lastMineIndex" lib/services/shanhai_account.dart lib/views/navigation.dart
 
       - name: Install Go toolchain for Tailscale
@@ -240,6 +239,7 @@ jobs:
               if updated != source:
                   path.write_text(updated)
           PY
+          dart format lib/services/shanhai_account.dart lib/views/navigation.dart
           flutter doctor -v
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
