@@ -117,9 +117,6 @@ jobs:
             Future<void> write(String authData) async {
               final file = await _authFile();
               await file.writeAsString(authData, flush: true);
-              if (Platform.isMacOS) {
-                await Process.run('/bin/chmod', ['600', file.path]);
-              }
             }
           }"""
           if old_storage not in source:
