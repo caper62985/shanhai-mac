@@ -20,8 +20,8 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       MACOS_DEPLOYMENT_TARGET: "13.0"
       CGO_ENABLED: "1"
-      APP_VERSION: "1.0.0"
-      APP_BUILD_NUMBER: "2027010101"
+      APP_VERSION: "1.0.1"
+      APP_BUILD_NUMBER: "2027010102"
     steps:
       - name: Checkout build recipe
         uses: actions/checkout@v4
@@ -57,6 +57,165 @@ jobs:
           toolchain.write_text(updated)
           print(toolchain.read_text())
           PY
+
+      - name: Fix macOS auth persistence and duplicate Mine navigation
+        working-directory: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          service = Path("lib/services/shanhai_account.dart")
+          source = service.read_text()
+          secure_import = "import 'package:flutter_secure_storage/flutter_secure_storage.dart';"
+          if secure_import not in source:
+              raise SystemExit("Expected FlutterSecureStorage import was not found")
+          source = source.replace(
+              secure_import,
+              "import 'package:path/path.dart' as p;\\nimport 'package:path_provider/path_provider.dart';",
+              1,
+          )
+          old_storage = """class FlutterSecureShanhaiAuthDataStorage implements ShanhaiAuthDataStorage {
+            FlutterSecureShanhaiAuthDataStorage({FlutterSecureStorage? storage})
+              : _storage = storage ?? const FlutterSecureStorage();
+
+            final FlutterSecureStorage _storage;
+
+            @override
+            Future<void> delete() => _storage.delete(key: _authDataStorageKey);
+
+            @override
+            Future<String?> read() => _storage.read(key: _authDataStorageKey);
+
+            @override
+            Future<void> write(String authData) =>
+                _storage.write(key: _authDataStorageKey, value: authData);
+          }"""
+          new_storage = """class FileShanhaiAuthDataStorage implements ShanhaiAuthDataStorage {
+            Future<File> _authFile() async {
+              final directory = await getApplicationSupportDirectory();
+              await directory.create(recursive: true);
+              return File(p.join(directory.path, 'shanhai_auth.json'));
+            }
+
+            @override
+            Future<void> delete() async {
+              final file = await _authFile();
+              if (await file.exists()) await file.delete();
+            }
+
+            @override
+            Future<String?> read() async {
+              final file = await _authFile();
+              if (!await file.exists()) return null;
+              final value = (await file.readAsString()).trim();
+              return value.isEmpty ? null : value;
+            }
+
+            @override
+            Future<void> write(String authData) async {
+              final file = await _authFile();
+              await file.writeAsString(authData, flush: true);
+              if (Platform.isMacOS) {
+                await Process.run('/bin/chmod', ['600', file.path]);
+              }
+            }
+          }"""
+          if old_storage not in source:
+              raise SystemExit("Could not locate the expected secure-storage adapter")
+          source = source.replace(old_storage, new_storage, 1)
+          source = source.replace(
+              "  final ShanhaiPanelApi _api;\\n  final ShanhaiAuthDataStorage _storage;",
+              "  final ShanhaiPanelApi _api;\\n  final ShanhaiAuthDataStorage _storage;\\n  String? _memoryAuthData;",
+              1,
+          )
+          source = source.replace(
+              """    await _storage.write(authData);
+            return authData;
+          }
+
+          Future<String?> readAuthData() => _storage.read();
+
+          Future<void> logout() => _storage.delete();
+
+          Future<void> saveWebAuthData(String authData) =>
+              _storage.write(authData);""",
+              """    _memoryAuthData = authData;
+            try {
+              await _storage.write(authData);
+            } catch (_) {
+              // macOS adhoc builds may not be permitted to persist credentials;
+              // keep the token in memory and continue the authenticated requests.
+            }
+            return authData;
+          }
+
+          Future<String?> readAuthData() async =>
+              _memoryAuthData ?? await _storage.read();
+
+          Future<void> logout() async {
+            _memoryAuthData = null;
+            try {
+              await _storage.delete();
+            } catch (_) {}
+          }
+
+          Future<void> saveWebAuthData(String authData) async {
+            _memoryAuthData = authData;
+            try {
+              await _storage.write(authData);
+            } catch (_) {}
+          }""",
+              1,
+          )
+          source = source.replace(
+              "storage: FlutterSecureShanhaiAuthDataStorage(),",
+              "storage: FileShanhaiAuthDataStorage(),",
+              1,
+          )
+          if "FlutterSecureStorage" in source or "FlutterSecureShanhaiAuthDataStorage" in source:
+              raise SystemExit("Secure storage references remain in the macOS account service")
+          if "FileShanhaiAuthDataStorage()" not in source or "_memoryAuthData = authData" not in source:
+              raise SystemExit("macOS file/memory auth storage patch did not apply")
+          service.write_text(source)
+
+          navigation = Path("lib/views/navigation.dart")
+          nav = navigation.read_text()
+          if "    return [\\n      NavigationItem(" not in nav:
+              raise SystemExit("Could not locate navigation item list")
+          nav = nav.replace("    return [\\n      NavigationItem(", "    final items = <NavigationItem>[\\n      NavigationItem(", 1)
+          old_end = """      NavigationItem(
+                glyph: AppGlyphs.profiles,
+                label: PageLabel.profiles,
+                builder: (_) => const ShanhaiMine(),
+              ),
+            ];
+          }"""
+          new_end = """      NavigationItem(
+                glyph: AppGlyphs.profiles,
+                label: PageLabel.profiles,
+                builder: (_) => const ShanhaiMine(),
+              ),
+            ];
+            final lastMineIndex = items.lastIndexWhere(
+              (item) => item.label == PageLabel.profiles,
+            );
+            return [
+              for (var index = 0; index < items.length; index++)
+                if (items[index].label != PageLabel.profiles ||
+                    index == lastMineIndex)
+                  items[index],
+            ];
+          }"""
+          if old_end not in nav:
+              raise SystemExit("Could not locate navigation list end for duplicate Mine cleanup")
+          nav = nav.replace(old_end, new_end, 1)
+          navigation.write_text(nav)
+          print("Applied macOS file-backed auth with memory fallback and last-Mine-only navigation.")
+          PY
+          dart format lib/services/shanhai_account.dart lib/views/navigation.dart
+          grep -n "FileShanhaiAuthDataStorage\\|_memoryAuthData\\|lastMineIndex" lib/services/shanhai_account.dart lib/views/navigation.dart
 
       - name: Install Go toolchain for Tailscale
         uses: actions/setup-go@v6
