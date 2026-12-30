@@ -6,7 +6,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: shanhai-macos-universal-${{ github.ref }}
@@ -231,3 +231,17 @@ jobs:
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish public GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="macos-${GITHUB_RUN_NUMBER}"
+          dmg="app/dist/YUNJI-724120-macOS-Dual-Architecture-2026.12.30-${GITHUB_RUN_NUMBER}.dmg"
+          test -s "$dmg"
+          test -s app/dist/SHA256SUMS.txt
+          gh release create "$tag" "$dmg" app/dist/SHA256SUMS.txt \
+            --title "云际 macOS 双架构版 #${GITHUB_RUN_NUMBER}" \
+            --notes "云际 macOS 双架构安装包。DMG 内含 Apple Silicon（arm64）和 Intel（x86_64）两套独立原生编译版本，最低系统版本 macOS 13。请按 Mac 芯片类型选择对应 App。"
