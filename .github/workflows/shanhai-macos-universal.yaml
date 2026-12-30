@@ -185,12 +185,7 @@ jobs:
           if "    return [\n      NavigationItem(" not in nav:
               raise SystemExit("Could not locate navigation item list")
           nav = nav.replace("    return [\n      NavigationItem(", "    final items = <NavigationItem>[\n      NavigationItem(", 1)
-          nav = nav.replace(
-              "    return [\\n",
-              "    final items = <NavigationItem>[\\n",
-              1,
-          )
-          nav_tail = "    ];\\n  }\\n\\n  @override"
+          nav_tail = "    ];\n  }\n\n  @override"
           if nav_tail not in nav:
               raise SystemExit("Could not locate end of navigation item list")
           nav = nav.replace(
