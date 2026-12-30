@@ -121,6 +121,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export FLUTTER_MACOS_ARM64_ONLY=false
+          export FLUTTER_XCODE_ARCHS="x86_64 arm64"
+          echo "Requested Flutter macOS architectures: $FLUTTER_XCODE_ARCHS"
           flutter build macos --release --build-name 2026.12.30 --build-number ${GITHUB_RUN_NUMBER} --verbose
 
       - name: Verify app metadata, deployment target, and both CPU architectures
@@ -196,7 +199,7 @@ jobs:
         with:
           name: YUNJI-724120-macOS-Universal-2026.12.30-${{ github.run_number }}
           path: |
-            app/dist/Shanhai-macOS-Universal-2026.12.29-*.dmg
+            app/dist/YUNJI-724120-macOS-Universal-2026.12.30-*.dmg
             app/dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
