@@ -128,7 +128,7 @@ jobs:
               1,
           )
           source = source.replace(
-              "    await _storage.write(authData);\\n    return authData;",
+              "    await _storage.write(authData);\n    return authData;",
               "    _memoryAuthData = authData;\\n    try { await _storage.write(authData); } catch (_) {}\\n    return authData;",
               1,
           )
@@ -143,7 +143,7 @@ jobs:
               1,
           )
           source = source.replace(
-              "  Future<void> saveWebAuthData(String authData) =>\\n      _storage.write(authData);",
+              "  Future<void> saveWebAuthData(String authData) =>\n      _storage.write(authData);",
               "  Future<void> saveWebAuthData(String authData) async { _memoryAuthData = authData; try { await _storage.write(authData); } catch (_) {} }",
               1,
           )
