@@ -20,8 +20,8 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       MACOS_DEPLOYMENT_TARGET: "13.0"
       CGO_ENABLED: "1"
-      APP_VERSION: "1.0.1"
-      APP_BUILD_NUMBER: "2027010102"
+      APP_VERSION: "1.0.2"
+      APP_BUILD_NUMBER: "2027010103"
     steps:
       - name: Checkout build recipe
         uses: actions/checkout@v4
@@ -169,15 +169,11 @@ jobs:
           nav = nav.replace(
               nav_tail,
               """    ];
-            final lastMineIndex = items.lastIndexWhere(
-              (item) => item.label == PageLabel.profiles,
-            );
-            return [
-              for (var index = 0; index < items.length; index++)
-                if (items[index].label != PageLabel.profiles ||
-                    index == lastMineIndex)
-                  items[index],
-            ];
+            // PageLabel.tools is localized as 我的; keep the final ShanhaiMine
+            // entry (PageLabel.profiles) and remove the duplicate tools entry.
+            return items
+                .where((item) => item.label != PageLabel.tools)
+                .toList();
           }
 
           @override""",
