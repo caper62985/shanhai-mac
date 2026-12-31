@@ -14,13 +14,13 @@ concurrency:
 
 jobs:
   macos-universal:
+    if: ${{ always() }}
     permissions:
       contents: write
     runs-on: macos-15
     timeout-minutes: 120
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
-      MACOS_DEPLOYMENT_TARGET: "13.0"
       CGO_ENABLED: "1"
       APP_VERSION: "1.0.3"
       APP_BUILD_NUMBER: "2027010104"
