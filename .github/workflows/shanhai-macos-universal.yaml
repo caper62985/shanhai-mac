@@ -185,29 +185,33 @@ jobs:
 
           home = Path("lib/views/shanhai/shanhai_home.dart")
           home_source = home.read_text()
-          tap_anchor = """    unawaited(HapticFeedback.selectionClick());
-    if (isAndroid && !isRunning) {"""
-          tap_patch = """    unawaited(HapticFeedback.selectionClick());
-    // On macOS, the home control must enable TUN as well as start the Core.
-    // If the Core is already running without TUN, request authorization and
-    // restart it so the new TUN setting is actually applied.
-    if (!isAndroid && !vpnActive) {
-      final setup = ref.read(setupActionProvider.notifier);
-      setup.setTun(true);
-      try {
-        if (isRunning) {
-          await setup.restartCore();
-        } else {
-          ref.read(commonActionProvider.notifier).toggleRunning();
-        }
-      } catch (_) {
-        if (context.mounted) {
-          _showNotice(context, 'VPN 启动失败，请检查系统授权后重试');
-        }
-      }
-      return;
-    }
-    if (isAndroid && !isRunning) {"""
+          tap_anchor = "\n".join([
+              "    unawaited(HapticFeedback.selectionClick());",
+              "    if (isAndroid && !isRunning) {",
+          ])
+          tap_patch = "\n".join([
+              "    unawaited(HapticFeedback.selectionClick());",
+              "    // On macOS, the home control must enable TUN as well as start the Core.",
+              "    // If the Core is already running without TUN, request authorization and",
+              "    // restart it so the new TUN setting is actually applied.",
+              "    if (!isAndroid && !vpnActive) {",
+              "      final setup = ref.read(setupActionProvider.notifier);",
+              "      setup.setTun(true);",
+              "      try {",
+              "        if (isRunning) {",
+              "          await setup.restartCore();",
+              "        } else {",
+              "          ref.read(commonActionProvider.notifier).toggleRunning();",
+              "        }",
+              "      } catch (_) {",
+              "        if (context.mounted) {",
+              "          _showNotice(context, 'VPN 启动失败，请检查系统授权后重试');",
+              "        }",
+              "      }",
+              "      return;",
+              "    }",
+              "    if (isAndroid && !isRunning) {",
+          ])
           if tap_anchor not in home_source:
               raise SystemExit("Could not locate home connection tap handler")
           home_source = home_source.replace(tap_anchor, tap_patch, 1)
