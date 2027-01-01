@@ -269,6 +269,9 @@ jobs:
               if path.name == "AppInfo.xcconfig":
                   updated = re.sub(r"(?m)^PRODUCT_NAME\s*=.*$", "PRODUCT_NAME = 云际", updated)
                   updated = re.sub(r"(?m)^PRODUCT_BUNDLE_IDENTIFIER\s*=.*$", "PRODUCT_BUNDLE_IDENTIFIER = ci.xyz.shanhai.app", updated)
+                  updated = re.sub(r"(?m)^INFOPLIST_KEY_CFBundleDisplayName\s*=.*$", "INFOPLIST_KEY_CFBundleDisplayName = 云际", updated)
+                  if "INFOPLIST_KEY_CFBundleDisplayName" not in updated:
+                      updated += "\nINFOPLIST_KEY_CFBundleDisplayName = 云际\n"
               if updated != source:
                   path.write_text(updated)
           PY
@@ -296,7 +299,10 @@ jobs:
           new = "label: group.name.replaceAll('山海', '云际').replaceAll('FlClash', '云际'),"
           if old not in source:
               raise SystemExit("Could not locate macOS tray group label")
-          tray.write_text(source.replace(old, new, 1))
+          source = source.replace(old, new, 1)
+          source = source.replace("appTitle(developerBuild: true)", "'云际'", 1)
+          source = source.replace("            : appName,", "            : '云际',", 1)
+          tray.write_text(source)
 
           svg = Path("assets/images/yunji-logo.svg")
           if not svg.is_file():
@@ -335,7 +341,8 @@ jobs:
               alpha = original.getchannel("A")
               for scale in (1, 2, 3, 4):
                   size = 18 * scale
-                  mask = alpha.resize((size, size), Image.Resampling.LANCZOS)
+                  luminance = original.convert("L").resize((size, size), Image.Resampling.LANCZOS)
+                  mask = luminance.point(lambda value: 255 if value >= 72 else 0)
                   icon = Image.new("RGBA", (size, size), (0, 0, 0, 0))
                   icon.putalpha(mask)
                   target = tray_dir if scale == 1 else tray_dir / f"{scale}.0x"
