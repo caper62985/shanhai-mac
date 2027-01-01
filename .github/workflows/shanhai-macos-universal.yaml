@@ -22,8 +22,8 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       CGO_ENABLED: "1"
-      APP_VERSION: "1.0.4"
-      APP_BUILD_NUMBER: "2027010105"
+      APP_VERSION: "1.0.5"
+      APP_BUILD_NUMBER: "2027010106"
     steps:
       - name: Checkout build recipe
         uses: actions/checkout@v4
