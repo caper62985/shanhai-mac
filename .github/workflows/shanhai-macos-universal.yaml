@@ -22,8 +22,8 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       CGO_ENABLED: "1"
-      APP_VERSION: "1.1.0"
-      APP_BUILD_NUMBER: "2027010111"
+      APP_VERSION: "1.1.1"
+      APP_BUILD_NUMBER: "2027010201"
     steps:
       - name: Checkout build recipe
         uses: actions/checkout@v4
@@ -34,8 +34,8 @@ jobs:
           set -euo pipefail
           git clone --depth 1 https://github.com/caper62985/shanhai-apk.git app
           cd app
-          git fetch --depth 1 origin 4e38e9567916c3d06524269dbb396f17f69d22cd
-          git checkout 4e38e9567916c3d06524269dbb396f17f69d22cd
+          git fetch --depth 1 origin e3ec096874415e9066f88c7def3114a9f5cde9da
+          git checkout e3ec096874415e9066f88c7def3114a9f5cde9da
           echo "SHANHAI_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           cd ..
           git clone https://github.com/chen08209/FlClash.git macos-runner-source
@@ -43,7 +43,7 @@ jobs:
           git checkout 3bd22c49e67c1ae805a6278d102bd317435ad844
           cd ..
           cp -R macos-runner-source/macos app/macos
-          sips -s format png app/assets/images/yunji-brand.jpg --out app/macos/Runner/AppIcon.icon/Assets/art.png >/dev/null
+          sips -s format png app/assets/images/未来地球轨道徽标展演.png --out app/macos/Runner/AppIcon.icon/Assets/art.png >/dev/null
           cp app/macos/Runner/AppIcon.icon/Assets/art.png app/macos/Runner/AppIcon.icon/Assets/art_dark.png
           echo "MACOS_RUNNER_SOURCE_SHA=3bd22c49e67c1ae805a6278d102bd317435ad844" >> "$GITHUB_ENV"
           python3 - <<'PY'
@@ -289,12 +289,11 @@ jobs:
           python3 -m venv .venv-branding
           . .venv-branding/bin/activate
           python -m pip install --upgrade pip
-          python -m pip install cairosvg pillow
+          python -m pip install pillow
           python3 - <<'PY'
           from pathlib import Path
           import json
-          import cairosvg
-          from PIL import Image
+          from PIL import Image, ImageOps
 
           tray = Path("lib/common/tray.dart")
           source = tray.read_text()
@@ -307,12 +306,15 @@ jobs:
           source = source.replace("            : appName,", "            : '云际',", 1)
           tray.write_text(source)
 
-          svg = Path("assets/images/yunji-logo.svg")
-          if not svg.is_file():
-              raise SystemExit("Yunji logo SVG is missing")
+          approved = Path("assets/images/未来地球轨道徽标展演.png")
+          if not approved.is_file():
+              raise SystemExit("The approved Yunji logo PNG is missing")
           rendered = Path("build/yunji-icon-1024.png")
           rendered.parent.mkdir(parents=True, exist_ok=True)
-          cairosvg.svg2png(url=str(svg), write_to=str(rendered), output_width=1024, output_height=1024)
+          with Image.open(approved).convert("RGBA") as source_image:
+              ImageOps.contain(source_image, (1024, 1024), method=Image.Resampling.LANCZOS).save(rendered)
+          # Keep the same approved artwork for the in-app About icon as well.
+          Image.open(rendered).save("assets/images/icon.png", format="PNG")
 
           iconset = Path("macos/Runner/Assets.xcassets/AppIcon.appiconset")
           iconset.mkdir(parents=True, exist_ok=True)
