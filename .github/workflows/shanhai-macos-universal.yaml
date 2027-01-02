@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: shanhai-macos-universal-${{ github.ref }}
+  group: yunji-macos-final-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,8 +22,8 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       CGO_ENABLED: "1"
-      APP_VERSION: "1.2.1"
-      APP_BUILD_NUMBER: "2027010211"
+      APP_VERSION: "1.2.2"
+      APP_BUILD_NUMBER: "2027010212"
     steps:
       - name: Checkout build recipe
         uses: actions/checkout@v4
