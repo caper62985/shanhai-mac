@@ -22,8 +22,8 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       CGO_ENABLED: "1"
-      APP_VERSION: "1.1.0"
-      APP_BUILD_NUMBER: "2027010111"
+      APP_VERSION: "1.1.1"
+      APP_BUILD_NUMBER: "2027010201"
     steps:
       - name: Checkout build recipe
         uses: actions/checkout@v4
@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           git clone --depth 1 https://github.com/caper62985/shanhai-apk.git app
           cd app
-          git fetch --depth 1 origin 4e38e9567916c3d06524269dbb396f17f69d22cd
+          git fetch --depth 1 origin e3ec096874415e9066f88c7def3114a9f5cde9da
           git checkout 4e38e9567916c3d06524269dbb396f17f69d22cd
           echo "SHANHAI_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           cd ..
