@@ -34,8 +34,8 @@ jobs:
           set -euo pipefail
           git clone --depth 1 https://github.com/caper62985/shanhai-apk.git app
           cd app
-          git fetch --depth 1 origin e3ec096874415e9066f88c7def3114a9f5cde9da
-          git checkout e3ec096874415e9066f88c7def3114a9f5cde9da
+          git fetch --depth 1 origin 816c61da651b527f8e2be0930132bd72c4a7eb3c
+          git checkout 816c61da651b527f8e2be0930132bd72c4a7eb3c
           echo "SHANHAI_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           cd ..
           git clone https://github.com/chen08209/FlClash.git macos-runner-source
