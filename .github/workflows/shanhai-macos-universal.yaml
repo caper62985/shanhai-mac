@@ -22,8 +22,8 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       CGO_ENABLED: "1"
-      APP_VERSION: "1.2.0"
-      APP_BUILD_NUMBER: "2027010210"
+      APP_VERSION: "1.2.1"
+      APP_BUILD_NUMBER: "2027010211"
     steps:
       - name: Checkout build recipe
         uses: actions/checkout@v4
@@ -34,8 +34,8 @@ jobs:
           set -euo pipefail
           git clone --depth 1 https://github.com/caper62985/shanhai-apk.git app
           cd app
-          git fetch --depth 1 origin 465a11cd60c56848c72839a3be1b3d91caa5699a
-          git checkout 465a11cd60c56848c72839a3be1b3d91caa5699a
+          git fetch --depth 1 origin c76078108440e9ebca577261107d4f976864ff04
+          git checkout c76078108440e9ebca577261107d4f976864ff04
           echo "SHANHAI_SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           cd ..
           git clone https://github.com/chen08209/FlClash.git macos-runner-source
